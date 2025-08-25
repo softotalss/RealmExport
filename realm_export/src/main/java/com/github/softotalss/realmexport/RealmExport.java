@@ -84,166 +84,10 @@ public class RealmExport {
         return dbJson;
     }
 
-    @SuppressWarnings({"TryFinallyCanBeTryWithResources"})
-    private void writeTableJsonDirectly(Table table, BufferedWriter writer) throws Exception {
-        Realm realm = null;
-        try {
-            realm = Realm.getDefaultInstance();
-            realm.refresh();
-
-            @SuppressWarnings("unchecked")
-            RealmResults<RealmModel> data = (RealmResults<RealmModel>) realm
-                    .where(getRealmModel(table.getClassName()))
-                    .findAll();
-
-            String[] columnNames = table.getColumnNames();
-            writer.write("[");
-
-            boolean firstRow = true;
-            for (RealmModel dataRow : data) {
-                if (!firstRow) {
-                    writer.write(",");
-                } else {
-                    firstRow = false;
-                }
-
-                Row row = ((RealmObjectProxy) dataRow).realmGet$proxyState().getRow$realm();
-                final RowWrapper rowData = RowWrapper.wrap(row);
-
-                JsonObject jsonObject = new JsonObject();
-                jsonObject.addProperty("index", rowData.getIndex());
-
-                for (String columnName : columnNames) {
-                    long column = table.getColumnKey(columnName);
-                    switch (rowData.getColumnType(column)) {
-                        case INTEGER:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                jsonObject.addProperty(columnName, rowData.getLong(column));
-                            }
-                            break;
-
-                        case BOOLEAN:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                jsonObject.addProperty(columnName, rowData.getBoolean(column));
-                            }
-                            break;
-
-                        case STRING:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                jsonObject.addProperty(columnName, rowData.getString(column));
-                            }
-                            break;
-
-                        case BINARY:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                jsonObject.addProperty(columnName, rowData.getBinaryByteArray(column).toString());
-                            }
-                            break;
-
-                        case FLOAT:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                final float aFloat = rowData.getFloat(column);
-                                if (Float.isNaN(aFloat)) {
-                                    jsonObject.addProperty(columnName, "NaN");
-                                } else if (aFloat == Float.POSITIVE_INFINITY) {
-                                    jsonObject.addProperty(columnName, "Infinity");
-                                } else if (aFloat == Float.NEGATIVE_INFINITY) {
-                                    jsonObject.addProperty(columnName, "-Infinity");
-                                } else {
-                                    jsonObject.addProperty(columnName, aFloat);
-                                }
-                            }
-                            break;
-
-                        case DOUBLE:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                final double aDouble = rowData.getDouble(column);
-                                if (Double.isNaN(aDouble)) {
-                                    jsonObject.addProperty(columnName, "NaN");
-                                } else if (aDouble == Double.POSITIVE_INFINITY) {
-                                    jsonObject.addProperty(columnName, "Infinity");
-                                } else if (aDouble == Double.NEGATIVE_INFINITY) {
-                                    jsonObject.addProperty(columnName, "-Infinity");
-                                } else {
-                                    jsonObject.addProperty(columnName, aDouble);
-                                }
-                            }
-                            break;
-
-                        case UNSUPPORTED_DATE:
-                        case DATE:
-                            if (rowData.isNull(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                jsonObject.addProperty(columnName, formatDate(rowData.getDate(column)));
-                            }
-                            break;
-
-                        case OBJECT:
-                            if (rowData.isNullLink(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                jsonObject.addProperty(columnName, rowData.getLink(column));
-                            }
-                            break;
-
-                        case LIST:
-                            jsonObject.addProperty(columnName, formatList(rowData.getLinkList(column)));
-                            break;
-
-                        case INTEGER_LIST:
-                        case BOOLEAN_LIST:
-                        case DOUBLE_LIST:
-                        case STRING_LIST:
-                        case BINARY_LIST:
-                        case DATE_LIST:
-                        case FLOAT_LIST:
-                            if (rowData.isNullLink(column)) {
-                                jsonObject.addProperty(columnName, nullValue);
-                            } else {
-                                RealmFieldType columnType = table.getColumnType(column);
-                                jsonObject.addProperty(
-                                        columnName,
-                                        formatValueList(rowData.getValueList(column, columnType), columnType)
-                                );
-                            }
-                            break;
-
-                        default:
-                            jsonObject.addProperty(columnName,
-                                    "Unknown column type: " + rowData.getColumnType(column));
-                            break;
-                    }
-                }
-
-                // Se escribe fila a fila
-                gson.toJson(jsonObject, writer);
-            }
-
-            // Cierra array de la tabla
-            writer.write("]");
-        } finally {
-            if (realm != null) realm.close();
-        }
-    }
-
     public void toJsonFile(String path) throws Exception {
-        final OsSharedRealm sharedRealm =
-                OsSharedRealm.getInstance(configuration, OsSharedRealm.VersionID.LIVE);
-
+        final OsSharedRealm sharedRealm = OsSharedRealm.getInstance(configuration, OsSharedRealm.VersionID.LIVE);
         BufferedWriter writer = null;
+
         try {
             File file = new File(path);
             writer = new BufferedWriter(new FileWriter(file, true));
@@ -272,6 +116,151 @@ public class RealmExport {
                 } catch (Exception ignore) {}
             }
             sharedRealm.close();
+        }
+    }
+
+    @SuppressWarnings({"TryFinallyCanBeTryWithResources"})
+    private void writeTableJsonDirectly(Table table, BufferedWriter writer) throws Exception {
+        Realm realm = null;
+        try {
+            realm = Realm.getDefaultInstance();
+            realm.refresh();
+
+            RealmResults<RealmModel> data = (RealmResults<RealmModel>) realm
+                    .where(getRealmModel(table.getClassName()))
+                    .findAll();
+
+            String[] columnNames = table.getColumnNames();
+            writer.write("[");
+
+            boolean firstRow = true;
+            for (RealmModel dataRow : data) {
+                if (!firstRow) {
+                    writer.write(",");
+                } else {
+                    firstRow = false;
+                }
+
+                Row row = ((RealmObjectProxy) dataRow).realmGet$proxyState().getRow$realm();
+                final RowWrapper rowData = RowWrapper.wrap(row);
+
+                JsonObject jsonObject = new JsonObject();
+                jsonObject.addProperty("index", rowData.getIndex());
+
+                for (String columnName : columnNames) {
+                    long column = table.getColumnKey(columnName);
+                    addJsonValue(jsonObject, table, rowData, columnName, column);
+                }
+
+                gson.toJson(jsonObject, writer);
+            }
+
+            writer.write("]");
+        } finally {
+            if (realm != null) realm.close();
+        }
+    }
+
+    private void addJsonValue(JsonObject jsonObject, Table table, RowWrapper rowData, String columnName, long column) {
+        switch (rowData.getColumnType(column)) {
+            case INTEGER:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    jsonObject.addProperty(columnName, rowData.getLong(column));
+                }
+                break;
+            case BOOLEAN:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    jsonObject.addProperty(columnName, rowData.getBoolean(column));
+                }
+                break;
+            case STRING:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    jsonObject.addProperty(columnName, rowData.getString(column));
+                }
+                break;
+            case BINARY:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    jsonObject.addProperty(columnName, rowData.getBinaryByteArray(column).toString());
+                }
+                break;
+            case FLOAT:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    final float aFloat = rowData.getFloat(column);
+                    if (Float.isNaN(aFloat)) {
+                        jsonObject.addProperty(columnName, "NaN");
+                    } else if (aFloat == Float.POSITIVE_INFINITY) {
+                        jsonObject.addProperty(columnName, "Infinity");
+                    } else if (aFloat == Float.NEGATIVE_INFINITY) {
+                        jsonObject.addProperty(columnName, "-Infinity");
+                    } else {
+                        jsonObject.addProperty(columnName, aFloat);
+                    }
+                }
+                break;
+            case DOUBLE:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    final double aDouble = rowData.getDouble(column);
+                    if (Double.isNaN(aDouble)) {
+                        jsonObject.addProperty(columnName, "NaN");
+                    } else if (aDouble == Double.POSITIVE_INFINITY) {
+                        jsonObject.addProperty(columnName, "Infinity");
+                    } else if (aDouble == Double.NEGATIVE_INFINITY) {
+                        jsonObject.addProperty(columnName, "-Infinity");
+                    } else {
+                        jsonObject.addProperty(columnName, aDouble);
+                    }
+                }
+                break;
+            case UNSUPPORTED_DATE:
+            case DATE:
+                if (rowData.isNull(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    jsonObject.addProperty(columnName, formatDate(rowData.getDate(column)));
+                }
+                break;
+            case OBJECT:
+                if (rowData.isNullLink(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    jsonObject.addProperty(columnName, rowData.getLink(column));
+                }
+                break;
+            case LIST:
+                jsonObject.addProperty(columnName, formatList(rowData.getLinkList(column)));
+                break;
+            case INTEGER_LIST:
+            case BOOLEAN_LIST:
+            case DOUBLE_LIST:
+            case STRING_LIST:
+            case BINARY_LIST:
+            case DATE_LIST:
+            case FLOAT_LIST:
+                if (rowData.isNullLink(column)) {
+                    jsonObject.addProperty(columnName, nullValue);
+                } else {
+                    RealmFieldType columnType = table.getColumnType(column);
+                    jsonObject.addProperty(
+                            columnName,
+                            formatValueList(rowData.getValueList(column, columnType), columnType)
+                    );
+                }
+                break;
+            default:
+                jsonObject.addProperty(columnName, "Unknown column type: " + rowData.getColumnType(column));
+                break;
         }
     }
 
@@ -440,11 +429,8 @@ public class RealmExport {
     private Class<? extends RealmModel> getRealmModel(String name) {
         Set<Class<? extends RealmModel>> modelsRM = Realm.getDefaultInstance().getConfiguration().getRealmObjectClasses();
         for (Class<? extends RealmModel> model : modelsRM) {
-            if (model.getSimpleName().equals(name)) {
-                return model;
-            }
+            if (model.getSimpleName().equals(name)) return model;
         }
-
         return null;
     }
 
@@ -453,7 +439,9 @@ public class RealmExport {
 
         Realm realm = Realm.getDefaultInstance();
         realm.refresh();
-        RealmResults<RealmModel> data = (RealmResults<RealmModel>) realm.where(getRealmModel(table.getClassName())).findAll();
+        RealmResults<RealmModel> data = (RealmResults<RealmModel>) realm
+                .where(getRealmModel(table.getClassName()))
+                .findAll();
 
         for (RealmModel dataRow : data) {
             Row row = ((RealmObjectProxy) dataRow).realmGet$proxyState().getRow$realm();
